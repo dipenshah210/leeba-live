@@ -8,6 +8,8 @@
 // old (slow) Apps Script source:
 // var API_BASE = 'https://script.google.com/macros/s/AKfycbxIKjKGaz4h9LerAm7Vn81nd5AJiOGpxhLAl8V0vSCgymkleCiCm4qPyG1ZkfSXbdp7tw/exec';
 var API_BASE = 'https://webapi.ddetail.co/api/live';
+// backup source: used automatically if the fast server is down or unreachable
+var API_BASE_FALLBACK = 'https://script.google.com/macros/s/AKfycbxIKjKGaz4h9LerAm7Vn81nd5AJiOGpxhLAl8V0vSCgymkleCiCm4qPyG1ZkfSXbdp7tw/exec';
 var S3_BASE  = 'https://leeba-media.s3.ap-south-1.amazonaws.com/';
 var WA_NUM   = '919979460555';
 
@@ -683,12 +685,19 @@ async function loadProduct() {
   }
 
   /* ── Fire API and S3 checks simultaneously ── */
-  var apiPromise = fetch(API_BASE + '?action=product&barcode=' + encodeURIComponent(sku), { redirect: 'follow' })
-    .then(function(res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    })
-    .then(function(json) { return parseApiProduct(json); });
+  var productQuery = '?action=product&barcode=' + encodeURIComponent(sku);
+  var fetchProduct = function(base) {
+    return fetch(base + productQuery, { redirect: 'follow' })
+      .then(function(res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function(json) { return parseApiProduct(json); });
+  };
+  var apiPromise = fetchProduct(API_BASE).catch(function(err) {
+    console.warn('Fast API failed (' + err.message + '), using backup source');
+    return fetchProduct(API_BASE_FALLBACK);
+  });
 
   var imgCandidates = buildS3ImageCandidates(sku);
   var imgPromise    = filterValidImageUrls(imgCandidates);

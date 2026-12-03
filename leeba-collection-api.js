@@ -20,6 +20,16 @@
 // var API_URL   = 'https://script.google.com/macros/s/AKfycbxIKjKGaz4h9LerAm7Vn81nd5AJiOGpxhLAl8V0vSCgymkleCiCm4qPyG1ZkfSXbdp7tw/exec?action=b2b';
 // fast source: LEEBA API server (same data, served from the LB TASK sheet copy)
 var API_URL   = 'https://webapi.ddetail.co/api/live?action=b2b';
+// backup source: used automatically if the fast server is down or unreachable
+var API_URL_FALLBACK = 'https://script.google.com/macros/s/AKfycbxIKjKGaz4h9LerAm7Vn81nd5AJiOGpxhLAl8V0vSCgymkleCiCm4qPyG1ZkfSXbdp7tw/exec?action=b2b';
+
+/* Fetch JSON from url; throws on network error or non-200 */
+function fetchJson(url) {
+  return fetch(url, { redirect: 'follow' }).then(function(res) {
+    if (!res.ok) throw new Error('Server returned HTTP ' + res.status);
+    return res.json();
+  });
+}
 var DNA_PAGE  = 'leeba-product.html';
 var WA_NUM    = '919979460555';
 var CAT_ORDER = ['RING','BRACELET','EARRING','EARING','NECKLACE','PENDANT','BANGLE'];
@@ -219,10 +229,14 @@ function fetchProducts(isManualRefresh) {
     if (info) info.textContent = 'Refreshing…';
   }
 
-  fetch(API_URL, { redirect: 'follow' })
-    .then(function(res) {
-      if (!res.ok) throw new Error('Server returned HTTP ' + res.status);
-      return res.json();
+  fetchJson(API_URL)
+    .then(function(json) {
+      if (extractRows(json).length === 0) throw new Error('fast API returned no rows');
+      return json;
+    })
+    .catch(function(err) {
+      console.warn('Fast API failed (' + err.message + '), using backup source');
+      return fetchJson(API_URL_FALLBACK);
     })
     .then(function(json) {
       var rows     = extractRows(json);
